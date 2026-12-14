@@ -13,6 +13,8 @@ import type {
   SyncMutationPayload,
 } from '../types/farm';
 
+export type BackendMode = 'checking' | 'server' | 'local_only';
+
 export type SyncConnectionState =
   | 'live_synced'
   | 'syncing'
@@ -30,6 +32,7 @@ export interface ToastBanner {
 export interface FarmSyncContextValue {
   snapshot: FarmDatabaseSnapshot;
   cropPresets: CropPreset[];
+  backendMode: BackendMode;
   themeMode: AppThemeMode;
   setThemeMode: (mode: AppThemeMode) => void;
   language: AppLanguage;

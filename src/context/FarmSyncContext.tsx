@@ -32,10 +32,22 @@ import { applyMutationToSnapshot } from '../utils/applyMutation';
 import { todayIsoDate } from '../utils/cropCalculator';
 import {
   FarmSyncContext,
+  type BackendMode,
   type FarmSyncContextValue,
   type SyncConnectionState,
   type ToastBanner,
 } from './farmSyncShared';
+
+function isStaticHostedEnv(): boolean {
+  if (import.meta.env.VITE_STATIC_PWA === 'true') return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return (
+    host.endsWith('.github.io') ||
+    host.endsWith('.pages.dev') ||
+    host.endsWith('.netlify.app')
+  );
+}
 
 function hashOwnerPin(pin: string): string {
   const clean = pin.trim();
@@ -128,6 +140,9 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
     () => safeLocalGet('pelagic_sim_offline') === '1'
   );
   const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const [backendMode, setBackendMode] = useState<BackendMode>(() =>
+    isStaticHostedEnv() ? 'local_only' : 'checking'
+  );
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [connectedPeers, setConnectedPeers] = useState<number>(1);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -217,13 +232,39 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
   const activeFarmIdRef = useRef(activeFarmId);
   const activeOperatorRef = useRef(activeOperator);
   const effectiveOnlineRef = useRef(effectiveOnline);
+  const backendModeRef = useRef<BackendMode>(backendMode);
 
   useEffect(() => {
     snapshotRef.current = snapshot;
     activeFarmIdRef.current = activeFarmId;
     activeOperatorRef.current = activeOperator;
     effectiveOnlineRef.current = effectiveOnline;
-  }, [snapshot, activeFarmId, activeOperator, effectiveOnline]);
+    backendModeRef.current = backendMode;
+  }, [snapshot, activeFarmId, activeOperator, effectiveOnline, backendMode]);
+
+  useEffect(() => {
+    if (backendMode !== 'checking' || !effectiveOnline) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${import.meta.env.BASE_URL}api/health`, {
+          cache: 'no-store',
+        });
+        if (cancelled) return;
+        const ctype = res.headers.get('content-type') || '';
+        if (res.ok && ctype.includes('application/json')) {
+          setBackendMode('server');
+        } else {
+          setBackendMode('local_only');
+        }
+      } catch {
+        // Offline or unreachable right now — stay in checking until reachable
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [backendMode, effectiveOnline]);
 
   useEffect(() => {
     let cancelled = false;
@@ -278,6 +319,30 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
   const flushOutboxNow = useCallback(async () => {
     if (!effectiveOnline) return;
     const pending = outboxRef.current;
+
+    if (backendModeRef.current === 'local_only') {
+      if (pending.length === 0) return;
+      const syncedIds = pending.map((m) => m.id);
+      setCanonicalSnapshot((prev) => {
+        let nextSnap = prev;
+        for (const env of pending) {
+          nextSnap = applyMutationToSnapshot(nextSnap, env);
+        }
+        void saveSnapshotToIdb(nextSnap);
+        return nextSnap;
+      });
+      await removeFromOutboxIdb(syncedIds);
+      setOutbox((prev) => prev.filter((m) => !syncedIds.includes(m.id)));
+      setLastSyncedAt(new Date().toISOString());
+      pushToast(
+        `Saved ${pending.length} queued offline field log${pending.length > 1 ? 's' : ''} to device storage`,
+        'seafoam'
+      );
+      return;
+    }
+
+    if (backendModeRef.current !== 'server') return;
+
     if (pending.length === 0) {
       try {
         const res = await fetch('/api/snapshot');
@@ -332,10 +397,15 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [effectiveOnline, pushToast]);
 
   useEffect(() => {
-    if (!effectiveOnline) {
+    if (!effectiveOnline || backendMode !== 'server') {
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
+      }
+      if (effectiveOnline && backendMode === 'local_only') {
+        queueMicrotask(() => {
+          void flushOutboxNow();
+        });
       }
       return;
     }
@@ -412,13 +482,14 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
         wsRef.current = null;
       }
     };
-  }, [effectiveOnline, flushOutboxNow]);
+  }, [backendMode, effectiveOnline, flushOutboxNow]);
 
   const dispatchMutation = useCallback(
     async (payload: SyncMutationPayload, farmIdOverride?: string) => {
       const currentOp = activeOperatorRef.current;
       const currentFarmId = activeFarmIdRef.current;
       const isOnlineNow = effectiveOnlineRef.current;
+      const modeNow = backendModeRef.current;
 
       const envelope: SyncMutationEnvelope = {
         id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -430,6 +501,27 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
         createdAt: new Date().toISOString(),
         payload,
       };
+
+      if (modeNow === 'local_only' && isOnlineNow) {
+        let committedSnapshot: FarmDatabaseSnapshot | null = null;
+        setCanonicalSnapshot((prev) => {
+          const updated = applyMutationToSnapshot(prev, envelope);
+          committedSnapshot = updated;
+          void saveSnapshotToIdb(updated);
+          return updated;
+        });
+        setLastSyncedAt(new Date().toISOString());
+        if (committedSnapshot && typeof BroadcastChannel !== 'undefined') {
+          try {
+            const bc = new BroadcastChannel('pelagic_grove_tab_sync');
+            bc.postMessage({ type: 'LOCAL_SNAPSHOT', snapshot: committedSnapshot });
+            bc.close();
+          } catch {
+            // Ignore
+          }
+        }
+        return;
+      }
 
       setOutbox((prev) => [...prev, envelope]);
       await enqueueOutboxIdb(envelope);
@@ -445,7 +537,7 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
 
-      if (isOnlineNow) {
+      if (isOnlineNow && modeNow !== 'local_only') {
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           wsRef.current.send(
             JSON.stringify({
@@ -584,7 +676,20 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
       },
     };
 
-    if (effectiveOnline) {
+    if (effectiveOnline && backendModeRef.current === 'local_only') {
+      setCanonicalSnapshot((prev) => {
+        const updated = applyMutationToSnapshot(prev, envelope);
+        void saveSnapshotToIdb(updated);
+        return updated;
+      });
+      pushToast(
+        `${peer.name} logged ${weight} kg ${targetBatch.cropName}`,
+        'seafoam'
+      );
+      return;
+    }
+
+    if (effectiveOnline && backendModeRef.current !== 'local_only') {
       try {
         const res = await fetch('/api/mutations', {
           method: 'POST',
@@ -626,7 +731,7 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
   const resetDemoDatabase = useCallback(async () => {
     await clearOutboxIdb();
     setOutbox([]);
-    if (effectiveOnline) {
+    if (effectiveOnline && backendModeRef.current === 'server') {
       try {
         const res = await fetch('/api/reset', { method: 'POST' });
         if (res.ok) {
@@ -650,6 +755,8 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
     const fresh = createInitialSeedSnapshot();
     setCanonicalSnapshot(fresh);
     await saveSnapshotToIdb(fresh);
+    setActiveFarmIdState('farm-north');
+    setSelectedPlotIdState(null);
     pushToast('Local logbook reset to initial sample dataset', 'seafoam');
   }, [effectiveOnline, pushToast]);
 
@@ -657,9 +764,10 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!effectiveOnline) {
       return outbox.length > 0 ? 'offline_queued' : 'offline_ready';
     }
+    if (backendMode === 'local_only') return 'offline_ready';
     if (isSyncing || outbox.length > 0) return 'syncing';
     return wsConnected ? 'live_synced' : 'offline_ready';
-  }, [effectiveOnline, isSyncing, outbox.length, wsConnected]);
+  }, [backendMode, effectiveOnline, isSyncing, outbox.length, wsConnected]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
@@ -717,6 +825,7 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
   const value: FarmSyncContextValue = {
     snapshot,
     cropPresets,
+    backendMode,
     themeMode,
     setThemeMode,
     language,

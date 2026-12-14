@@ -87,6 +87,7 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
 }) => {
   const {
     snapshot,
+    backendMode,
     language,
     currency,
     roleMode,
@@ -324,7 +325,11 @@ export const QuickLogModal: React.FC<QuickLogModalProps> = ({
     if (!file) return;
     try {
       const dataUrl = await readCompressedImageDataUrl(file);
-      if (!simulatedOffline && (typeof navigator === 'undefined' || navigator.onLine)) {
+      if (
+        backendMode === 'server' &&
+        !simulatedOffline &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
         try {
           const res = await fetch('/api/uploads', {
             method: 'POST',

@@ -34,6 +34,83 @@ interface RainDaySummary {
 }
 
 const RAIN_SIM_KEY = 'pelagic_rain_sim';
+const RAIN_CACHE_KEY = 'pelagic_rain_cache_v1';
+const RAIN_CACHE_TTL_MS = 30 * 60 * 1000;
+
+let inFlightForecastPromise: Promise<RainDaySummary[] | null> | null = null;
+
+function readCachedForecast(): { fresh: boolean; data: RainDaySummary[] | null } {
+  try {
+    const raw = sessionStorage.getItem(RAIN_CACHE_KEY);
+    if (!raw) return { fresh: false, data: null };
+    const parsed = JSON.parse(raw) as { ts?: number; data?: RainDaySummary[] | null };
+    if (typeof parsed.ts === 'number' && Date.now() - parsed.ts < RAIN_CACHE_TTL_MS) {
+      return { fresh: true, data: parsed.data ?? null };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { fresh: false, data: null };
+}
+
+function writeCachedForecast(data: RainDaySummary[] | null): void {
+  try {
+    sessionStorage.setItem(RAIN_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function fetchForecastOnce(): Promise<RainDaySummary[] | null> {
+  const cached = readCachedForecast();
+  if (cached.fresh) return Promise.resolve(cached.data);
+  if (inFlightForecastPromise) return inFlightForecastPromise;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 3000);
+
+  inFlightForecastPromise = fetch(
+    'https://api.open-meteo.com/v1/forecast?latitude=-6.9175&longitude=107.6191&daily=precipitation_probability_max,precipitation_sum&timezone=auto&forecast_days=3',
+    { signal: controller.signal }
+  )
+    .then((res) => (res.ok ? res.json() : null))
+    .then(
+      (
+        data: {
+          daily?: {
+            time?: string[];
+            precipitation_probability_max?: number[];
+            precipitation_sum?: number[];
+          };
+        } | null
+      ) => {
+        const times = data?.daily?.time;
+        const probs = data?.daily?.precipitation_probability_max;
+        const sums = data?.daily?.precipitation_sum;
+        if (Array.isArray(times) && Array.isArray(probs) && Array.isArray(sums)) {
+          const parsed: RainDaySummary[] = times.slice(0, 3).map((d, idx) => ({
+            date: d,
+            probPct: Math.round(Number(probs[idx] ?? 0)),
+            rainMm: Number((sums[idx] ?? 0).toFixed(1)),
+          }));
+          writeCachedForecast(parsed);
+          return parsed;
+        }
+        writeCachedForecast(null);
+        return null;
+      }
+    )
+    .catch(() => {
+      writeCachedForecast(null);
+      return null;
+    })
+    .finally(() => {
+      window.clearTimeout(timer);
+      inFlightForecastPromise = null;
+    });
+
+  return inFlightForecastPromise;
+}
 
 export const TodayQueueView: React.FC<TodayQueueViewProps> = ({
   batches,
@@ -55,49 +132,22 @@ export const TodayQueueView: React.FC<TodayQueueViewProps> = ({
       return false;
     }
   });
-  const [liveForecast, setLiveForecast] = useState<RainDaySummary[] | null>(null);
+  const [liveForecast, setLiveForecast] = useState<RainDaySummary[] | null>(
+    () => readCachedForecast().data
+  );
 
   useEffect(() => {
     if (simulatedOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       return;
     }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3000);
-
-    fetch(
-      'https://api.open-meteo.com/v1/forecast?latitude=-6.9175&longitude=107.6191&daily=precipitation_probability_max,precipitation_sum&timezone=auto&forecast_days=3',
-      { signal: controller.signal }
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: {
-        daily?: {
-          time?: string[];
-          precipitation_probability_max?: number[];
-          precipitation_sum?: number[];
-        };
-      } | null) => {
-        const times = data?.daily?.time;
-        const probs = data?.daily?.precipitation_probability_max;
-        const sums = data?.daily?.precipitation_sum;
-        if (Array.isArray(times) && Array.isArray(probs) && Array.isArray(sums)) {
-          const parsed: RainDaySummary[] = times.slice(0, 3).map((d, idx) => ({
-            date: d,
-            probPct: Math.round(Number(probs[idx] ?? 0)),
-            rainMm: Number((sums[idx] ?? 0).toFixed(1)),
-          }));
-          setLiveForecast(parsed);
-        }
-      })
-      .catch(() => {
-        // Silent graceful fallback when offline or blocked by network policy
-      })
-      .finally(() => {
-        window.clearTimeout(timer);
-      });
-
+    let cancelled = false;
+    void fetchForecastOnce().then((parsed) => {
+      if (!cancelled && parsed) {
+        setLiveForecast(parsed);
+      }
+    });
     return () => {
-      controller.abort();
-      window.clearTimeout(timer);
+      cancelled = true;
     };
   }, [simulatedOffline]);
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  DeviceMobile,
   DownloadSimple,
   GearSix,
   Key,
@@ -14,6 +15,7 @@ import { useFarmSync } from '../context/farmSyncShared';
 import { displayUnitToUsd } from '../i18n/translations';
 import type { ExpenseCategory, FarmDatabaseSnapshot } from '../types/farm';
 import { todayIsoDate } from '../utils/cropCalculator';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -56,6 +58,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   } = useFarmSync();
 
   const isId = language === 'id';
+  const { canPromptInstall, isStandalone, isIos, triggerInstall } = usePwaInstall();
   const [activePanel, setActivePanel] = useState<SettingsPanel>(
     initialShowStock ? 'stock' : 'main'
   );
@@ -858,6 +861,93 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Install App on Phone (PWA) */}
+            <div
+              id="pwa-install-card"
+              className="form-field"
+              style={{
+                padding: 12,
+                borderRadius: 12,
+                background: 'var(--bg-parchment-warm)',
+                border: '1.5px solid var(--border-parchment-strong)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                  marginBottom: 6,
+                }}
+              >
+                <label className="form-label" style={{ margin: 0 }}>
+                  <DeviceMobile
+                    size={15}
+                    weight="bold"
+                    aria-hidden="true"
+                    style={{ verticalAlign: 'text-bottom', marginRight: 5 }}
+                  />
+                  {isId ? 'Pasang Aplikasi di HP (PWA)' : 'Install App on Phone (PWA)'}
+                </label>
+                {isStandalone && (
+                  <span className="status-badge seafoam">
+                    ✓ {isId ? 'Terpasang' : 'Installed'}
+                  </span>
+                )}
+              </div>
+
+              {isStandalone ? (
+                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                  {isId
+                    ? 'Aplikasi sudah berjalan dalam mode layar penuh (terpasang di HP) dan siap dipakai offline.'
+                    : 'App is running in standalone installed mode and works offline.'}
+                </div>
+              ) : canPromptInstall ? (
+                <button
+                  id="btn-install-pwa"
+                  type="button"
+                  className="btn-tactile seafoam"
+                  style={{ width: '100%' }}
+                  onClick={() => {
+                    void triggerInstall().then((outcome) => {
+                      if (outcome === 'accepted') {
+                        pushToast(
+                          isId
+                            ? '📲 Aplikasi Pelagic Grove dipasang ke layar utama!'
+                            : '📲 Pelagic Grove installed to your home screen!',
+                          'seafoam'
+                        );
+                      }
+                    });
+                  }}
+                >
+                  <DeviceMobile size={17} weight="bold" aria-hidden="true" />
+                  <span>
+                    {isId
+                      ? 'Pasang ke Layar Utama (1 Ketuk)'
+                      : 'Install to Home Screen (1 Tap)'}
+                  </span>
+                </button>
+              ) : (
+                <div
+                  style={{
+                    fontSize: '0.78rem',
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {isIos
+                    ? isId
+                      ? 'iPhone / iPad (Safari): Ketuk ikon Bagikan (⎋) di bawah → pilih "Tambahkan ke Layar Utama" → ketuk "Tambah".'
+                      : 'iPhone / iPad (Safari): Tap Share (⎋) at the bottom → choose "Add to Home Screen" → tap "Add".'
+                    : isId
+                      ? 'Android (Chrome): Ketuk menu titik tiga (⋮) di kanan atas → pilih "Tambahkan ke layar utama" atau "Instal aplikasi".'
+                      : 'Android (Chrome): Tap the top-right menu (⋮) → choose "Install app" or "Add to Home screen".'}
+                </div>
+              )}
+            </div>
 
             {/* Offline Mode Toggle */}
             <div className="form-field">

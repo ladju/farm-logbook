@@ -3,6 +3,7 @@ import {
   ArrowCounterClockwise,
   Calculator,
   ChartBar,
+  DeviceMobile,
   Kanban,
   Lightning,
   MagnifyingGlass,
@@ -24,6 +25,7 @@ import { FarmSyncProvider } from './context/FarmSyncContext';
 import { useFarmSync } from './context/farmSyncShared';
 import type { CropBatch, ExpenseEntry, Farm, HarvestLog } from './types/farm';
 import { computeFarmAnalytics } from './utils/cropCalculator';
+import { usePwaInstall } from './hooks/usePwaInstall';
 
 const AnalyticsYieldView = lazy(() =>
   import('./components/AnalyticsYieldView').then((m) => ({
@@ -111,6 +113,10 @@ const ExpeditionWorkspace: React.FC = () => {
   const effectiveTab: MainTabKey =
     roleMode === 'worker' && activeTab === 'analytics' ? 'board' : activeTab;
 
+  const { canPromptInstall, triggerInstall } = usePwaInstall();
+  const [dismissedInstallBanner, setDismissedInstallBanner] =
+    useState<boolean>(false);
+
   // Modals & Drawers
   const [qrFocusedDrawer, setQrFocusedDrawer] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -122,7 +128,14 @@ const ExpeditionWorkspace: React.FC = () => {
     bulkBatchIds?: string[];
     editHarvest?: HarvestLog | null;
     editExpense?: ExpenseEntry | null;
-  } | null>(null);
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const ql = new URLSearchParams(window.location.search).get('quicklog');
+    if (ql === 'harvest' || ql === 'fertilizer' || ql === 'expense') {
+      return { kind: ql };
+    }
+    return null;
+  });
   const [showNewFarmModal, setShowNewFarmModal] = useState<boolean>(false);
   const [editingFarm, setEditingFarm] = useState<Farm | null>(null);
   const [newBatchPlotId, setNewBatchPlotId] = useState<string | null | undefined>(
@@ -303,6 +316,50 @@ const ExpeditionWorkspace: React.FC = () => {
 
       {/* Main Content */}
       <main className="expedition-container">
+        {canPromptInstall && !dismissedInstallBanner && (
+          <div
+            id="pwa-install-banner"
+            className="parchment-card"
+            style={{
+              padding: '10px 14px',
+              marginBottom: 14,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <DeviceMobile size={20} weight="duotone" aria-hidden="true" />
+              <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                {isId
+                  ? 'Pasang Pelagic Grove di layar utama HP untuk akses offline instan'
+                  : 'Install Pelagic Grove to your phone home screen for instant offline use'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                id="btn-banner-install-pwa"
+                type="button"
+                className="btn-tactile seafoam"
+                style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.82rem' }}
+                onClick={() => void triggerInstall()}
+              >
+                {isId ? 'Pasang Aplikasi' : 'Install App'}
+              </button>
+              <button
+                type="button"
+                className="btn-compact"
+                aria-label="Dismiss install banner"
+                onClick={() => setDismissedInstallBanner(true)}
+              >
+                <X size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
         <FarmKpiStrip
           kpis={kpis}
           onJumpToProfit={

@@ -8,14 +8,18 @@ function pelagicPwaPrecachePlugin(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const assets = new Set<string>([
-        '/',
-        '/index.html',
-        '/favicon.svg',
-        '/manifest.webmanifest',
+        './',
+        './index.html',
+        './favicon.svg',
+        './icon-192.png',
+        './icon-512.png',
+        './icon-maskable-512.png',
+        './apple-touch-icon.png',
+        './manifest.webmanifest',
       ]);
       for (const fileName of Object.keys(bundle)) {
         if (!fileName.endsWith('.map')) {
-          assets.add(`/${fileName}`);
+          assets.add(`./${fileName}`);
         }
       }
       this.emitFile({
@@ -23,7 +27,7 @@ function pelagicPwaPrecachePlugin(): Plugin {
         fileName: 'precache-manifest.json',
         source: JSON.stringify(
           {
-            version: `pelagic-v2-${Date.now()}`,
+            version: `pelagic-v3-${Date.now()}`,
             assets: [...assets],
           },
           null,
@@ -35,6 +39,7 @@ function pelagicPwaPrecachePlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), pelagicFarmRealtimePlugin(), pelagicPwaPrecachePlugin()],
   server: {
     host: '0.0.0.0',

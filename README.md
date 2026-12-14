@@ -2,6 +2,16 @@
 
 Offline-first, mobile-friendly multi-farm crop tracking, harvest/sales/capital analytics, buyer receivables (*Buku Piutang*), QR plot labels, and real-time SQLite + WebSocket sync.
 
+## Install on Your Phone (PWA)
+
+Open the live HTTPS web app on your phone:
+
+- **Live Web App**: https://ladju.github.io/farm-logbook/
+- **Android (Chrome / Edge)**: Tap the **"Pasang Aplikasi / Install App"** banner (or open **Settings ⚙️ → Pasang Aplikasi di HP**, or Chrome menu `⋮` → **Install app**).
+- **iPhone / iPad (Safari)**: Tap **Share** (`⎋`) → **Add to Home Screen** → **Add**.
+
+Once installed, Pelagic Grove opens full-screen from your home screen and stores all farm records offline in IndexedDB.
+
 ## Key Features
 
 - **Dual Field Tracking**: Interactive Plot Grid Map, Crop Batch Lifecycle Kanban, and Today Action Queue (*Hari Ini*) with rain-aware spray/feed advisory.
