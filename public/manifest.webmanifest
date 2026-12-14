@@ -1,0 +1,16 @@
+{
+  "name": "Pelagic Grove — Expedition Farm & Crop Logbook",
+  "short_name": "Pelagic Grove",
+  "description": "Real-time, offline-first, multi-user farm and crop monitoring field logbook.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1D2C",
+  "theme_color": "#0B1D2C",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
