@@ -1,0 +1,29 @@
+{
+  "version": "pelagic-v4-1797256068937",
+  "assets": [
+    "./",
+    "./index.html",
+    "./favicon.svg",
+    "./icon-192.png",
+    "./icon-512.png",
+    "./icon-maskable-512.png",
+    "./apple-touch-icon.png",
+    "./manifest.webmanifest",
+    "./assets/index-IHNwdDps.js",
+    "./assets/AnalyticsYieldView-l76McL3i.js",
+    "./assets/Camera.es-DexXiYsR.js",
+    "./assets/Copy.es-BGZsL9XX.js",
+    "./assets/DownloadSimple.es-B_TWDKRO.js",
+    "./assets/FarmAndBatchModals-DpWmAUcL.js",
+    "./assets/HarvestCalculatorView-_-_HIaAl.js",
+    "./assets/Package.es-EMhGgZKC.js",
+    "./assets/PlotInspectorDrawer-CjYFRVOF.js",
+    "./assets/QrCodeSvg-BvQxDI8c.js",
+    "./assets/QrLabelsAndCrewView-Mh-kGYDO.js",
+    "./assets/QuickLogModal-Cw4Mm6jD.js",
+    "./assets/SettingsModal-BUPUlKBc.js",
+    "./assets/TodayQueueView-DJSDZLgW.js",
+    "./assets/Trash.es-Ty02f0kD.js",
+    "./assets/index-C5iSrSJ2.css"
+  ]
+}
