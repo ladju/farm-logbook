@@ -5,7 +5,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { CROP_PRESETS, createInitialSeedSnapshot } from '../data/seedData';
+import {
+  CROP_PRESETS,
+  createEmptyFreshSnapshot,
+  createInitialSeedSnapshot,
+} from '../data/seedData';
 import {
   clearOutboxIdb,
   enqueueOutboxIdb,
@@ -731,6 +735,11 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
   const resetDemoDatabase = useCallback(async () => {
     await clearOutboxIdb();
     setOutbox([]);
+    try {
+      localStorage.removeItem('pelagic_rain_sim');
+    } catch {
+      // ignore
+    }
     if (effectiveOnline && backendModeRef.current === 'server') {
       try {
         const res = await fetch('/api/reset', { method: 'POST' });
@@ -743,7 +752,9 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
           setActiveFarmIdState('farm-north');
           setSelectedPlotIdState(null);
           pushToast(
-            'Expedition logbook reset to initial sample dataset',
+            language === 'id'
+              ? '↺ Data contoh (demo) berhasil dimuat ulang'
+              : '↺ Demo sample dataset restored',
             'seafoam'
           );
           return;
@@ -757,8 +768,61 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
     await saveSnapshotToIdb(fresh);
     setActiveFarmIdState('farm-north');
     setSelectedPlotIdState(null);
-    pushToast('Local logbook reset to initial sample dataset', 'seafoam');
-  }, [effectiveOnline, pushToast]);
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const bc = new BroadcastChannel('pelagic_grove_tab_sync');
+        bc.postMessage({ type: 'LOCAL_SNAPSHOT', snapshot: fresh });
+        bc.close();
+      } catch {
+        // Ignore
+      }
+    }
+    pushToast(
+      language === 'id'
+        ? '↺ Data contoh (demo) berhasil dimuat ulang'
+        : '↺ Demo sample dataset restored',
+      'seafoam'
+    );
+  }, [effectiveOnline, language, pushToast]);
+
+  const clearAllDataToBlank = useCallback(async () => {
+    await clearOutboxIdb();
+    setOutbox([]);
+    try {
+      localStorage.removeItem('pelagic_rain_sim');
+    } catch {
+      // ignore
+    }
+    const blank = createEmptyFreshSnapshot(language);
+    if (effectiveOnline && backendModeRef.current === 'server') {
+      await dispatchMutation(
+        { type: 'RESTORE_SNAPSHOT', snapshot: blank },
+        'farm-main'
+      );
+    } else {
+      setCanonicalSnapshot(blank);
+      await saveSnapshotToIdb(blank);
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          const bc = new BroadcastChannel('pelagic_grove_tab_sync');
+          bc.postMessage({ type: 'LOCAL_SNAPSHOT', snapshot: blank });
+          bc.close();
+        } catch {
+          // Ignore
+        }
+      }
+    }
+    setActiveFarmIdState('farm-main');
+    setActiveOperatorIdState('op-owner');
+    safeLocalSet('pelagic_active_operator', 'op-owner');
+    setSelectedPlotIdState(null);
+    pushToast(
+      language === 'id'
+        ? '✓ Semua data dihapus — mulai dari kebun kosong!'
+        : '✓ All data cleared — starting with a clean empty farm!',
+      'seafoam'
+    );
+  }, [dispatchMutation, effectiveOnline, language, pushToast]);
 
   const connectionState: SyncConnectionState = useMemo(() => {
     if (!effectiveOnline) {
@@ -859,6 +923,7 @@ export const FarmSyncProvider: React.FC<{ children: React.ReactNode }> = ({
     flushOutboxNow,
     simulateCrewFieldUpdate,
     resetDemoDatabase,
+    clearAllDataToBlank,
   };
 
   return (

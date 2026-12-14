@@ -55,6 +55,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     dispatchMutation,
     pushToast,
     resetDemoDatabase,
+    clearAllDataToBlank,
   } = useFarmSync();
 
   const isId = language === 'id';
@@ -62,6 +63,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activePanel, setActivePanel] = useState<SettingsPanel>(
     initialShowStock ? 'stock' : 'main'
   );
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   // Stock Warehouse Form
   const [newStockName, setNewStockName] = useState('');
@@ -1011,17 +1013,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn-compact"
-              style={{ minHeight: 42, justifyContent: 'center' }}
-              onClick={() => {
-                void resetDemoDatabase();
-                onClose();
+            {/* Reset & Start Fresh */}
+            <div
+              className="form-field"
+              style={{
+                paddingTop: 10,
+                borderTop: '1px solid var(--border-parchment-strong)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
               }}
             >
-              {t('resetData')}
-            </button>
+              <label className="form-label" style={{ margin: 0 }}>
+                {isId ? 'Reset & Data Kebun' : 'Reset & Farm Data'}
+              </label>
+              <button
+                id="btn-clear-all-data"
+                type="button"
+                className="btn-tactile coral"
+                style={{ width: '100%' }}
+                onClick={async () => {
+                  if (!confirmClearAll) {
+                    setConfirmClearAll(true);
+                    return;
+                  }
+                  setConfirmClearAll(false);
+                  await clearAllDataToBlank();
+                  onClose();
+                }}
+              >
+                <Trash size={16} weight="bold" aria-hidden="true" />
+                <span>
+                  {confirmClearAll
+                    ? isId
+                      ? 'Ketuk Lagi: Hapus Semua Data & Mulai Kosong?'
+                      : 'Tap Again: Clear All Data & Start Blank?'
+                    : isId
+                      ? 'Hapus Semua Data (Mulai Kosong)'
+                      : 'Clear All Data (Start Fresh)'}
+                </span>
+              </button>
+              <button
+                id="btn-restore-demo"
+                type="button"
+                className="btn-compact"
+                style={{ minHeight: 42, justifyContent: 'center' }}
+                onClick={async () => {
+                  setConfirmClearAll(false);
+                  await resetDemoDatabase();
+                  onClose();
+                }}
+              >
+                {isId
+                  ? '↺ Muat Ulang Data Contoh (Demo)'
+                  : '↺ Load Demo Sample Data'}
+              </button>
+            </div>
           </div>
         )}
       </div>

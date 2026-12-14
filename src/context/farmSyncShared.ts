@@ -74,6 +74,7 @@ export interface FarmSyncContextValue {
   flushOutboxNow: () => Promise<void>;
   simulateCrewFieldUpdate: () => Promise<void>;
   resetDemoDatabase: () => Promise<void>;
+  clearAllDataToBlank: () => Promise<void>;
 }
 
 export const FarmSyncContext = createContext<FarmSyncContextValue | null>(null);

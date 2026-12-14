@@ -1138,3 +1138,82 @@ export function createInitialSeedSnapshot(): FarmDatabaseSnapshot {
     updatedAt: nowIso,
   };
 }
+
+export function createEmptyFreshSnapshot(
+  lang: 'id' | 'en' = 'id'
+): FarmDatabaseSnapshot {
+  const nowIso = new Date().toISOString();
+  const isId = lang === 'id';
+  const farmId = 'farm-main';
+  const rows = 2;
+  const cols = 3;
+  const letters = 'ABCDEFGH';
+
+  const farms: Farm[] = [
+    {
+      id: farmId,
+      name: isId ? 'Kebun Utama' : 'My Farm',
+      code: 'KBN-01',
+      sectorType: 'Open Field',
+      location: isId ? 'Lahan Utama' : 'Main Field',
+      gridRows: rows,
+      gridCols: cols,
+      plotPrefix: 'Plot',
+      areaHectares: 1.0,
+      notes: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+
+  const operators: Operator[] = [
+    {
+      id: 'op-owner',
+      name: isId ? 'Pemilik Kebun' : 'Farm Owner',
+      role: isId ? 'Pemilik' : 'Owner',
+      initials: 'PK',
+      avatarColor: '#2EC4B6',
+      activeFarmId: farmId,
+      activePlotId: null,
+      lastSeenAt: nowIso,
+    },
+  ];
+
+  const plots: FarmPlot[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      plots.push({
+        id: `plot-${farmId}-${letters[r]}${c + 1}`,
+        farmId,
+        code: `Plot ${letters[r]}${c + 1}`,
+        rowIndex: r,
+        colIndex: c,
+        sizeSqm: 50,
+        soilType: isId ? 'Tanah Gembur' : 'Loam',
+        irrigationMode: isId ? 'Tetes / Siram' : 'Drip Line',
+        moisturePercent: 65,
+        healthStatus: 'fallow',
+        pestAlert: false,
+        pestNote: '',
+        activeBatchId: null,
+        cropHistory: [],
+        updatedAt: nowIso,
+      });
+    }
+  }
+
+  return {
+    farms,
+    operators,
+    plots,
+    cropBatches: [],
+    fertilizerLogs: [],
+    harvestLogs: [],
+    expenses: [],
+    activityLogs: [],
+    inventory: [],
+    cropPresets: CROP_PRESETS.map((p) => ({ ...p })),
+    revision: 1,
+    updatedAt: nowIso,
+  };
+}

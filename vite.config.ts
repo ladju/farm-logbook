@@ -27,7 +27,7 @@ function pelagicPwaPrecachePlugin(): Plugin {
         fileName: 'precache-manifest.json',
         source: JSON.stringify(
           {
-            version: `pelagic-v3-${Date.now()}`,
+            version: `pelagic-v4-${Date.now()}`,
             assets: [...assets],
           },
           null,

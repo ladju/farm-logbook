@@ -1127,6 +1127,13 @@ html[data-theme='light'] .btn-tactile.coral {
     padding: 16px 16px calc(22px + env(safe-area-inset-bottom, 0px));
   }
 
+  .toast-stack {
+    top: 66px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+  }
+
   /* 4-Tab Mobile Bottom Navigation */
   .mobile-bottom-nav {
     display: grid;
